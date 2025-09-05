@@ -8,7 +8,7 @@ from flask_swagger import swagger
 from flask_cors import CORS
 from utils import APIException, generate_sitemap
 from admin import setup_admin
-from models import db, User
+from models import db, User, People, Planet, Favorite
 #from models import Person
 
 app = Flask(__name__)
@@ -25,6 +25,8 @@ MIGRATE = Migrate(app, db)
 db.init_app(app)
 CORS(app)
 setup_admin(app)
+
+CURRENT_USER_ID = 1
 
 # Handle/serialize errors like a JSON object
 @app.errorhandler(APIException)
@@ -44,6 +46,121 @@ def handle_hello():
     }
 
     return jsonify(response_body), 200
+
+
+
+@app.route('/people', methods=['GET'])
+def list_people():
+
+    people = People.query.all()
+    
+    return jsonify([p.serialize() for p in people]), 200
+
+
+
+@app.route('/people/<int:people_id>', methods=['GET'])
+def get_person(people_id):
+
+    p = People.query.get(people_id)
+    if p is None:
+        return jsonify({"msg": "people not found"}), 404
+    return jsonify(p.serialize()), 200
+
+
+
+@app.route('/planets', methods=['GET'])
+def list_planets():
+
+    planets = Planet.query.all()
+
+    return jsonify([pl.serialize() for pl in planets]), 200
+
+
+
+@app.route('/planets/<int:planet_id>', methods=['GET'])
+def get_planet(planet_id):
+
+    pl = Planet.query.get(planet_id)
+    if pl is None:
+        return jsonify({"msg": "planet not found"}), 404
+    return jsonify(pl.serialize()), 200
+
+
+
+@app.route('/users', methods=['GET'])
+def list_users():
+
+    users = User.query.all()
+
+    return jsonify([u.serialize() for u in users]), 200
+
+
+
+@app.route('/users/favorites', methods=['GET'])
+def list_user_favorites():
+
+    favs = Favorite.query.filter_by(user_id=CURRENT_USER_ID).all()
+
+    return jsonify([f.serialize() for f in favs]), 200
+
+
+
+@app.route('/favorite/planet/<int:planet_id>', methods=['POST'])
+def add_favorite_planet(planet_id):
+
+    planet = Planet.query.get(planet_id)
+    if planet is None:
+        return jsonify({"msg": "planet not found"}), 404
+    exists = Favorite.query.filter_by(user_id=CURRENT_USER_ID, planet_id=planet_id).first()
+    if exists:
+        return jsonify({"msg": "favorite already exists"}), 409
+    fav = Favorite(user_id=CURRENT_USER_ID, planet_id=planet_id)
+    db.session.add(fav)
+    db.session.commit()
+
+    return jsonify(fav.serialize()), 201
+
+
+
+@app.route('/favorite/people/<int:people_id>', methods=['POST'])
+def add_favorite_people(people_id):
+
+    person = People.query.get(people_id)
+    if person is None:
+        return jsonify({"msg": "people not found"}), 404
+    exists = Favorite.query.filter_by(user_id=CURRENT_USER_ID, people_id=people_id).first()
+    if exists:
+        return jsonify({"msg": "favorite already exists"}), 409
+    fav = Favorite(user_id=CURRENT_USER_ID, people_id=people_id)
+    db.session.add(fav)
+    db.session.commit()
+
+    return jsonify(fav.serialize()), 201
+
+
+
+@app.route('/favorite/planet/<int:planet_id>', methods=['DELETE'])
+def delete_favorite_planet(planet_id):
+    fav = Favorite.query.filter_by(user_id=CURRENT_USER_ID, planet_id=planet_id).first()
+    if fav is None:
+        return jsonify({"msg": "favorite not found"}), 404
+    db.session.delete(fav)
+    db.session.commit()
+
+    return jsonify({"msg": "ok"}), 200
+
+
+
+@app.route('/favorite/people/<int:people_id>', methods=['DELETE'])
+def delete_favorite_people(people_id):
+
+    fav = Favorite.query.filter_by(user_id=CURRENT_USER_ID, people_id=people_id).first()
+    if fav is None:
+        return jsonify({"msg": "favorite not found"}), 404
+    db.session.delete(fav)
+    db.session.commit()
+    
+    return jsonify({"msg": "ok"}), 200
 
 # this only runs if `$ python src/app.py` is executed
 if __name__ == '__main__':
